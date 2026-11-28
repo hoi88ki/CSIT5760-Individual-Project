@@ -67,7 +67,7 @@ forgery. TradeChain removes the trusted intermediary for the *verification and s
 | **OBJ-1** | Document registry + e-B/L token | Each document type is anchored by its designated role; live anchors cannot be silently replaced, corrections require the role-gated event-logged path, public title-token transfers are blocked, and the token is released to the importer at final delivery or reclaimed for the exporter. |
 | **OBJ-2** | Role-based access control | Every privileged function reverts for accounts lacking the required role (the bank issues, examines and honors; only the named beneficiary ships and presents); the access-control matrix tests pass. |
 | **OBJ-3** | Incoterm-aware tracking & settlement | The credit's stipulated document set and custody gates follow the Incoterm; DDP blocks honor until clearance + duty; risk transfers at the Incoterm milestone independently of payment. |
-| **OBJ-4** | Deploy, test & verify | Contracts deployed and source-verified (see [§7](#7-sepolia-deployment-verified)); the suite currently has 143 passing tests, 96.89 % branch coverage, and CI is configured to fail on High-severity Slither findings. |
+| **OBJ-4** | Deploy, test & verify | Contracts deployed and source-verified (see [§7](#7-sepolia-deployment-verified)); the suite has 143 passing tests and 96.89 % branch coverage. Static analysis found 1 High reimbursement-review item, so its remediation status is tracked rather than claimed as resolved. |
 
 ## 3. System Architecture
 
@@ -268,7 +268,6 @@ Bank       forceFinalizeDelivery(id)                  → if the importer withho
 │   ├── PROPOSAL_UPDATES.md             # proposal ↔ implementation mapping
 │   └── diagrams/TradeChain.drawio      # architecture diagram (+ PNG used in the proposal)
 ├── deployments/                        # deployment records (Sepolia committed; localhost ignored)
-├── .github/workflows/ci.yml
 ├── hardhat.config.js · .solhint.json · slither.config.json · .solcover.js
 └── README.md
 ```
@@ -543,7 +542,7 @@ npx hardhat run scripts/smoke.js  --network sepolia
 | Neutrality & timeout | Reclaim (to the bank) only after expiry and only if unused; force-finalize; permissionless maturity draw | No single party can stall settlement |
 | Access control | Exhaustive role × function matrix (bank issues/honors; only the beneficiary ships/presents) | `Unauthorized` / `AccessControlUnauthorizedAccount` |
 | Modules | Internal guards reached directly (issuance/presentation/honor/draw/reclaim ordering, duty forwarding, reclaim window) | `Modules.test.js` |
-| Security | Adversarial settlement token (sight honor and deferred draw); Slither + coverage in CI | Single payout; no High findings |
+| Security | Adversarial settlement token (sight honor and deferred draw); Slither + coverage in CI | Single payout; 1 High finding remains under review (the reimbursement pull), plus Medium/Low review items |
 
 Current result: **143 tests passing · 100 % statements · 96.89 % branches · 100 % functions ·
 100 % lines** (mocks excluded via `.solcover.js`).
@@ -551,15 +550,18 @@ Current result: **143 tests passing · 100 % statements · 96.89 % branches · 1
 ## 11. CI / Static Analysis
 
 `.github/workflows/ci.yml` runs on every push / PR: `npm ci` → compile → `solhint` → `hardhat test`
-→ `hardhat coverage` (artifact) → Slither (`--fail-high`). Slither appears because it appears in the
-security criteria and its report is retained as a build artifact.
+→ `hardhat coverage` (artifact) → Slither (`--fail-high`). The latest local run found 1 High,
+2 Medium, 36 Low, 1 Informational and 1 Optimization finding. The High `arbitrary-send-erc20` finding
+is an intended reimbursement pull from the trade importer to the stored issuing bank. The source/destination
+are role/data-constrained, but reimbursement state should be set only after a successful pull; remediation
+is open. `slither-report.json` retains the machine-readable report.
 
 ## 12. Roadmap & Progress Log
 
 | Phase | Activities | Deliverable | Status |
 |-------|------------|-------------|--------|
 | **Phase 1** | Develop the six contracts + tests | Compiling, tested suite | ✅ done (143 tests) |
-| **Phase 2** | Security review, adversarial tests, coverage | ≥ 90 % branch coverage, Slither report | ✅ done (100 % stmts / 96.89 % branch) |
+| **Phase 2** | Security review, adversarial tests, coverage | ≥ 90 % branch coverage, Slither report | 🟡 **report produced; High finding under remediation** (100 % stmts / 96.89 % branch) |
 | **Phase 3** | Sepolia deploy + verify, console, report | Verified contracts, console, report | ✅ done **deploy + verify done · report drafted** (`CSIT5760_Final_Project_Report_21232072.docx`) |
 | **Phase 4** | Bank-issued documentary-credit rework (order → issuance → shipment → presentation → honor) | Reworked contracts, tests, one UI, scripts, docs | ✅ done |
 

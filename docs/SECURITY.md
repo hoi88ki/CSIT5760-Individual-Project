@@ -48,7 +48,7 @@
 | **Settlement stall (bank, deferred)** | The bank never triggers the maturity payout | `drawDeferredPayment` is permissionless after `maturityAt` — the undertaking is deterministic; a deferred credit honored after delivery stays `Honored` (never `Settled`) until the draw pays it, so the proceeds can never be stranded | `Incoterms.e2e` (deferred flow, drawn by a third party) |
 | **Closed-trade tampering** | Anchoring, replacing or revoking a document after the trade settled/reclaimed, rewriting the record of a finished trade | `anchorDocument`, `replaceDocument` and `revokeDocument` all run `_requireActive` — a closed trade is final | `DocumentRegistry`, `Incoterms.e2e` (closed-trade guards) |
 | **Settlement stall (exporter)** | The exporter never ships | Expired unused credit is reclaimed **to the issuing bank** (importer/bank/admin may trigger) | `Neutrality` |
-| **Applicant reimbursement default** | The importer never pays the bank back after the proceeds are released | The debt is recorded on-chain (`LC.reimbursed` flag + `LCReimbursed` event; `reimburseIssuingBank` is importer-only and pull-based); non-payment is a legal/credit-line matter, as with real L/Cs | `Incoterms.e2e`, `Modules` |
+| **Applicant reimbursement default / failed pull** | The importer never pays the bank back, or allowance/balance is insufficient | The debt is recorded on-chain only after a successful reimbursement pull is required; `reimbursed` must not be set before `safeTransferFrom` succeeds, and the core must continue to enforce importer identity/paid state | `Incoterms.e2e`, `Modules`; remediation tracked in `TODO.md` |
 | **Stranded duty escrow** | Duty escrowed *after* the proceeds were released would never reach the treasury | `payCustomsDuty` reverts `LCAlreadySettled` once `LetterOfCredit.isPaid(id)`; DDP duty must be paid before honor | `AccessControl.test.js`, `Incoterms.e2e` (DDP gate) |
 | **Unauthorized milestone** | Wrong role advances custody / mints the title | `onlyRole` + per-trade beneficiary/importer checks + custody guards | `AccessControl` |
 | **Unauthorized title transfer** | Holder sells/endorses the e-B/L before final delivery | `ShipmentTracker._update` rejects public ERC-721 transfers; only the core can `transferTitle` | `Tokens.test.js` (public `transferFrom` reverts) |
@@ -61,6 +61,7 @@
 
 - **Solhint** (`solhint:recommended`).
 - **Slither** in CI (`fail-on: high`) with `slither.config.json`; mocks/dependencies filtered.
+- Latest local run (28 November 2026): 1 High finding, `arbitrary-send-erc20` in `LetterOfCredit.reimburse`; 2 Medium; 36 Low; 1 Informational; 1 Optimization. The High finding is currently a **reviewed false-positive candidate**: the destination is the stored issuing bank and the source is the shipment’s importer, with the core independently enforcing the applicant identity. It remains **not closed** until reimbursement state is moved after successful transfer or prevalidated allowance/balance is added.
 
 ## 4. Test & coverage evidence
 
@@ -90,6 +91,10 @@ Mocks are excluded from the coverage denominator via `.solcover.js`.
   can only be honored (or refused off-chain).
 - **Duty is unquoted.** `payCustomsDuty` accepts any amount ≥ 0; production should require a
   verifier-signed duty quote.
+- **Slither High finding under review.** `arbitrary-send-erc20` flags reimbursement's
+  `safeTransferFrom(importer, issuingBank, amount)`. The source/destination are constrained by the trade's
+  importer and issuing-bank fields, and the core enforces applicant identity, but the reimbursement state
+  should be set only after a successful pull or prevalidated for allowance/balance; remediation is tracked.
 - **No pull-payment fallback.** Honor uses `safeTransfer`; a token-level block would strand a
   settlement until resolved off-chain.
 - **Single bank / single verifier roles.** Production should split issuing/advising banks and the
